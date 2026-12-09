@@ -83,6 +83,29 @@ flowchart TD
 
 ---
 
+## 👯 Papier-Zwilling (Kontrolle)
+
+stbot handelt mit Echtgeld. Auf Wunsch laufen dieselben Strategien zusätzlich als **Papier-Zwilling**. So lässt
+sich jederzeit vergleichen, was die Strategie ohne die Eigenheiten des echten Kontos gemacht hätte.
+
+```json
+"echtgeld": {"aktiv": true, "zwilling": true, "papier_startkapital": 107}
+```
+
+- Der `master_runner.py` startet neben der Echtgeld-Runde eine zweite Runde mit `STBOT_ZWILLING=1`.
+- Diese Runde bucht im Papierkonto `artifacts/papier/` (`konto.json` + `orders.json`, Kern `utils/papier_boerse.py`):
+  - Market-Einstieg, SL-Trigger und Trailing-Stopp
+  - Spread 0,05 %, Taker 0,06 %, Maker 0,02 %, echte Funding-Sätze, Liquidation
+  - Abrechnung über 1m-Kerzen; Orders gelten ab der nächsten vollen Minute
+  - Dateisperre, weil die Strategie-Prozesse parallel laufen
+- Der Zwilling hat die Sperrdatei `artifacts/db/trade_lock_zwilling.json` und eigene Logs `logs/stbot_*_zwilling.log`.
+- Er schickt **keine Telegram-Nachrichten** und **keine Orders**. Er braucht keinen Schlüssel, weil Kurse und
+  Märkte öffentlich von Bitget kommen.
+- Fehlt `zwilling` oder steht es auf `false`, läuft stbot wie bisher nur mit Echtgeld.
+- Das Cockpit erkennt den Zwilling über `cockpit.json` und zeigt ihn als **stbot-zwilling**.
+
+---
+
 ## Installation 🚀
 
 Führe die folgenden Schritte auf einem frischen Ubuntu-Server (oder lokal) aus.

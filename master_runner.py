@@ -12,6 +12,7 @@ sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 
 from stbot.utils.exchange import Exchange
 from stbot.utils.team_history import record_team, strategy_key
+from stbot.utils.papier_boerse import zwilling_aktiv
 
 def main():
     """
@@ -106,6 +107,7 @@ def main():
         print("=======================================================")
 
         started_keys = []
+        zwilling_befehle = []
         for strategy_info in strategy_list:
             # 1. Fall: Strategie kommt aus manueller settings.json (Dict)
             if isinstance(strategy_info, dict):
@@ -172,8 +174,18 @@ def main():
             ]
 
             # Starte Prozess im Hintergrund, warte nicht auf Ende
-            subprocess.Popen(command)
+            subprocess.Popen(command, env=dict(os.environ, STBOT_ZWILLING='0'))
+            zwilling_befehle.append((symbol, timeframe, command))
             time.sleep(2) # Kurze Pause, um API-Rate-Limits beim Start zu schonen
+
+        # Papier-Zwilling ("echtgeld": {"aktiv": true, "zwilling": true}): dieselben Strategien im Papierkonto
+        # artifacts/papier -- eigene Kerzen-Sperre, Logs *_zwilling.log, kein Telegram, keine Orders
+        if zwilling_aktiv(settings) and zwilling_befehle:
+            print("\n--- Papier-Zwilling ---")
+            for symbol, timeframe, command in zwilling_befehle:
+                print(f"[ZWILLING] Starte {symbol} ({timeframe})")
+                subprocess.Popen(command, env=dict(os.environ, STBOT_ZWILLING='1'))
+                time.sleep(2)
 
         # Teamhistorie: welches Portfolio ab wann live lief (fuer Live-vs-Backtest-Abgleich)
         try:

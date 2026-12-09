@@ -11,13 +11,18 @@ import ccxt
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 sys.path.append(os.path.join(PROJECT_ROOT, 'src'))
 
-from stbot.utils.exchange import Exchange
+from stbot.utils.exchange import Exchange, PapierExchange
 from stbot.utils.telegram import send_message
 from stbot.utils.trade_manager import full_trade_cycle
 from stbot.utils.timeframe_utils import determine_htf # NEU: Import für HTF Bestimmung
 
+# Papier-Zwilling: der master_runner startet run.py ein zweites Mal mit STBOT_ZWILLING=1, wenn settings.json
+# "echtgeld": {"aktiv": true, "zwilling": true} steht. Dann Papierkonto artifacts/papier statt Bitget-Orders,
+# eigene Kerzen-Sperre (artifacts/db/trade_lock_zwilling.json), eigenes Log (*_zwilling.log), kein Telegram.
+ZWILLING = os.environ.get('STBOT_ZWILLING') == '1'
+
 def setup_logging(symbol, timeframe):
-    safe_filename = f"{symbol.replace('/', '').replace(':', '')}_{timeframe}"
+    safe_filename = f"{symbol.replace('/', '').replace(':', '')}_{timeframe}" + ('_zwilling' if ZWILLING else '')
     log_dir = os.path.join(PROJECT_ROOT, 'logs')
     os.makedirs(log_dir, exist_ok=True)
     log_file = os.path.join(log_dir, f'stbot_{safe_filename}.log')
@@ -87,7 +92,13 @@ def run_for_account(account, telegram_config, params, model, scaler, logger):
         
         logger.info(f"--- Starte StBot für {symbol} ({timeframe}) mit MTF-Bias von {htf} ---")
         
-        exchange = Exchange(account)
+        if ZWILLING:
+            from stbot.utils.papier_boerse import startkapital
+            with open(os.path.join(PROJECT_ROOT, 'settings.json'), 'r') as f:
+                settings = json.load(f)
+            exchange = PapierExchange(os.path.join(PROJECT_ROOT, 'artifacts', 'papier'), startkapital(settings))
+        else:
+            exchange = Exchange(account)
 
         if not exchange.markets:
             logger.critical("Exchange konnte nicht initialisiert werden (Märkte nicht geladen). Breche Zyklus ab.")
@@ -130,16 +141,19 @@ def main():
         params = load_config(symbol, timeframe, use_macd)
         MODEL, SCALER = None, None # Nicht benötigt für SMC
 
-        with open(os.path.join(PROJECT_ROOT, 'secret.json'), "r") as f:
-            secrets = json.load(f)
+        if ZWILLING:                       # Papier-Zwilling: kein Schluessel, kein Telegram
+            accounts_to_run, telegram_config = [{'name': 'Zwilling'}], {}
+        else:
+            with open(os.path.join(PROJECT_ROOT, 'secret.json'), "r") as f:
+                secrets = json.load(f)
 
-        # Lese Account-Konfigurationen (nach der Umbenennung erwarten wir 'stbot' Schlüssel)
-        accounts_to_run = secrets.get('stbot', [])
-        if not accounts_to_run:
-            logger.critical("Keine Account-Konfigurationen unter 'stbot' in secret.json gefunden!")
-            sys.exit(1)
+            # Lese Account-Konfigurationen (nach der Umbenennung erwarten wir 'stbot' Schlüssel)
+            accounts_to_run = secrets.get('stbot', [])
+            if not accounts_to_run:
+                logger.critical("Keine Account-Konfigurationen unter 'stbot' in secret.json gefunden!")
+                sys.exit(1)
 
-        telegram_config = secrets.get('telegram', {})
+            telegram_config = secrets.get('telegram', {})
 
     except FileNotFoundError as e:
         logger.critical(f"Kritischer Initialisierungs-Fehler: Datei nicht gefunden - {e}", exc_info=True)

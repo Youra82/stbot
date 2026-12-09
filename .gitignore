@@ -35,3 +35,6 @@ livemodus/
 
 # Generierte Analyse-Ergebnisse (reproduzierbar aus den daten/*.py Skripten)
 daten/*.json
+
+# Papier-Zwilling (Kontrolle zum Echtgeld)
+artifacts/papier/

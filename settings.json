@@ -9,8 +9,13 @@
                 "active": true
             },
             {
-                "symbol": "MAGIC/USDT:USDT",
-                "timeframe": "2h",
+                "symbol": "AVAX/USDT:USDT",
+                "timeframe": "30m",
+                "active": true
+            },
+            {
+                "symbol": "ETH/USDT:USDT",
+                "timeframe": "1h",
                 "active": true
             },
             {
@@ -19,13 +24,8 @@
                 "active": true
             },
             {
-                "symbol": "ARB/USDT:USDT",
+                "symbol": "MAGIC/USDT:USDT",
                 "timeframe": "2h",
-                "active": true
-            },
-            {
-                "symbol": "AVAX/USDT:USDT",
-                "timeframe": "30m",
                 "active": true
             },
             {
@@ -34,7 +34,7 @@
                 "active": true
             },
             {
-                "symbol": "XRP/USDT:USDT",
+                "symbol": "SOL/USDT:USDT",
                 "timeframe": "4h",
                 "active": true
             }
@@ -44,9 +44,9 @@
         "enabled": true,
         "schedule": {
             "_info": "day_of_week: 0=Montag, 6=Sonntag | hour: 0-23 (24h Format)",
-            "day_of_week": 6,
-            "hour": 15,
-            "minute": 0,
+            "day_of_week": 4,
+            "hour": 0,
+            "minute": 10,
             "interval": {
                 "_info": "Einheit: minutes | hours | days | weeks",
                 "value": 7,
@@ -64,5 +64,10 @@
             "max_drawdown_pct": 30
         },
         "send_telegram_on_completion": true
+    },
+    "echtgeld": {
+        "aktiv": true,
+        "zwilling": true,
+        "papier_startkapital": 107
     }
 }

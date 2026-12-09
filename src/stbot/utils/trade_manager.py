@@ -22,7 +22,9 @@ from stbot.utils.timeframe_utils import determine_htf
 PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..', '..'))
 ARTIFACTS_PATH = os.path.join(PROJECT_ROOT, 'artifacts')
 DB_PATH = os.path.join(ARTIFACTS_PATH, 'db')
-TRADE_LOCK_FILE = os.path.join(DB_PATH, 'trade_lock.json')
+# Papier-Zwilling (STBOT_ZWILLING=1, vom master_runner gesetzt): eigene Kerzen-/Sperr-Datei, Echtgeld-Stand unberuehrt
+ZWILLING = os.environ.get('STBOT_ZWILLING') == '1'
+TRADE_LOCK_FILE = os.path.join(DB_PATH, 'trade_lock_zwilling.json' if ZWILLING else 'trade_lock.json')
 
 class Bias:
     BULLISH = "BULLISH"
