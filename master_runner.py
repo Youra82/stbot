@@ -14,6 +14,62 @@ from stbot.utils.exchange import Exchange
 from stbot.utils.team_history import record_team, strategy_key
 from stbot.utils.papier_boerse import zwilling_aktiv
 
+
+def _zwilling_nacheinander(befehle, env_name, log=print, zeitlimit=300):
+    """Papier-Zwilling: run.py je Strategie NACHEINANDER (immer nur ein Prozess, wartet aufs Ende) -- die
+    Zwillingsrunde laeuft versetzt per eigenem Cron (master_runner.py --zwilling) und darf den MiniPC zur
+    Viertelstunden-Spitze der Echtgeld-Laeufe nicht zusaetzlich belasten (OOM 09.12.2026)."""
+    env = dict(os.environ, **{env_name: '1'})
+    for name, cmd in befehle:
+        log(f"[ZWILLING] {name}")
+        try:
+            subprocess.run(cmd, env=env, timeout=zeitlimit)
+        except subprocess.TimeoutExpired:
+            log(f"[ZWILLING] {name}: nach {zeitlimit}s abgebrochen")
+        except Exception as e:
+            log(f"[ZWILLING] {name}: Fehler {e}")
+
+
+def _strategie_befehle(settings, python_executable, bot_runner_script):
+    """(Symbol, Timeframe, Befehl) je Strategie -- dieselbe Auswahl wie die Echtgeld-Runde (fuer den Zwilling)."""
+    live_settings = settings.get('live_trading_settings', {})
+    if live_settings.get('use_auto_optimizer_results', False):
+        f = os.path.join(SCRIPT_DIR, 'artifacts', 'results', 'optimization_results.json')
+        strategy_list = json.load(open(f)).get('optimal_portfolio', []) if os.path.exists(f) else []
+    else:
+        strategy_list = live_settings.get('active_strategies', [])
+    out = []
+    for s in strategy_list:
+        if isinstance(s, dict):
+            if not s.get('active', True):
+                continue
+            symbol, timeframe, use_macd = s.get('symbol'), s.get('timeframe'), s.get('use_macd_filter', False)
+        elif isinstance(s, str):
+            cp = os.path.join(SCRIPT_DIR, 'src', 'stbot', 'strategy', 'configs', s)
+            if not os.path.exists(cp):
+                continue
+            c = json.load(open(cp))
+            symbol, timeframe, use_macd = c['market']['symbol'], c['market']['timeframe'], False
+        else:
+            continue
+        if symbol and timeframe:
+            out.append((symbol, timeframe, [python_executable, bot_runner_script, "--symbol", symbol,
+                                            "--timeframe", timeframe, "--use_macd", str(use_macd)]))
+    return out
+
+
+def zwilling_main():
+    """Nur der Papier-Zwilling ("echtgeld": {"aktiv": true, "zwilling": true}) -- eigener, versetzter Cron
+    (master_runner.py --zwilling), Strategien nacheinander. Keine Optimizer, kein Tagesabgleich, kein Schluessel."""
+    with open(os.path.join(SCRIPT_DIR, 'settings.json'), 'r') as f:
+        settings = json.load(f)
+    if not zwilling_aktiv(settings):
+        return
+    python_executable = os.path.join(SCRIPT_DIR, '.venv', 'bin', 'python3')
+    bot_runner_script = os.path.join(SCRIPT_DIR, 'src', 'stbot', 'strategy', 'run.py')
+    befehle = _strategie_befehle(settings, python_executable, bot_runner_script)
+    _zwilling_nacheinander([(f"{s} ({tf})", c) for s, tf, c in befehle], 'STBOT_ZWILLING')
+
 def main():
     """
     Der Master Runner für den StBot.
@@ -107,7 +163,6 @@ def main():
         print("=======================================================")
 
         started_keys = []
-        zwilling_befehle = []
         for strategy_info in strategy_list:
             # 1. Fall: Strategie kommt aus manueller settings.json (Dict)
             if isinstance(strategy_info, dict):
@@ -175,17 +230,9 @@ def main():
 
             # Starte Prozess im Hintergrund, warte nicht auf Ende
             subprocess.Popen(command, env=dict(os.environ, STBOT_ZWILLING='0'))
-            zwilling_befehle.append((symbol, timeframe, command))
             time.sleep(2) # Kurze Pause, um API-Rate-Limits beim Start zu schonen
 
-        # Papier-Zwilling ("echtgeld": {"aktiv": true, "zwilling": true}): dieselben Strategien im Papierkonto
-        # artifacts/papier -- eigene Kerzen-Sperre, Logs *_zwilling.log, kein Telegram, keine Orders
-        if zwilling_aktiv(settings) and zwilling_befehle:
-            print("\n--- Papier-Zwilling ---")
-            for symbol, timeframe, command in zwilling_befehle:
-                print(f"[ZWILLING] Starte {symbol} ({timeframe})")
-                subprocess.Popen(command, env=dict(os.environ, STBOT_ZWILLING='1'))
-                time.sleep(2)
+        # Papier-Zwilling: NICHT hier, sondern versetzt per eigenem Cron (master_runner.py --zwilling)
 
         # Teamhistorie: welches Portfolio ab wann live lief (fuer Live-vs-Backtest-Abgleich)
         try:
@@ -200,4 +247,7 @@ def main():
         print(f"Ein unerwarteter Fehler im Master Runner ist aufgetreten: {e}")
 
 if __name__ == "__main__":
-    main()
+    if '--zwilling' in sys.argv:
+        zwilling_main()
+    else:
+        main()
