@@ -111,14 +111,20 @@ def zwilling_main():
         settings = json.load(f)
     if not zwilling_aktiv(settings):
         return
-    opt = _optimierung_laeuft()
-    if opt:
-        print(f"[ZWILLING] Optimierung von {opt} laeuft -- Zwillingsrunde ausgesetzt", flush=True)
-        return
     python_executable = os.path.join(SCRIPT_DIR, '.venv', 'bin', 'python3')
     bot_runner_script = os.path.join(SCRIPT_DIR, 'src', 'stbot', 'strategy', 'run.py')
-    befehle = _strategie_befehle(settings, python_executable, bot_runner_script)
-    _zwilling_nacheinander([(f"{s} ({tf})", c) for s, tf, c in befehle], 'STBOT_ZWILLING')
+    befehle = [(f"{s} ({tf})", tf, c) for s, tf, c in _strategie_befehle(settings, python_executable, bot_runner_script)]
+    opt = _optimierung_laeuft()
+    if opt:
+        # Waehrend einer Optimierung nur Strategien mit frischem Kerzenschluss (20 min = MAX_SIGNAL_AGE im trade_manager)
+        from zwilling_takt import waehrend_optimierung
+        befehle = waehrend_optimierung(befehle, 20)
+        if not befehle:
+            print(f"[ZWILLING] Optimierung von {opt} laeuft -- Zwillingsrunde ausgesetzt", flush=True)
+            return
+        print(f"[ZWILLING] Optimierung von {opt} laeuft -- nur {len(befehle)} Strategie(n) mit frischem "
+              f"Kerzenschluss", flush=True)
+    _zwilling_nacheinander([(n, c) for n, _tf, c in befehle], 'STBOT_ZWILLING')
 
 def main():
     """
